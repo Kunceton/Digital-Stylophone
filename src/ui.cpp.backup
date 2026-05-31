@@ -1,0 +1,232 @@
+#include "ui.h"
+#include "theremin_voice.h"
+#include <M5Unified.h>
+#include <cstdio>
+#include <cstring>
+
+// ============ 布局常量 (240×135, rotation=1) ============
+static const int SB_H       = 25;
+static const int KB_TOP     = SB_H + 1;  // header 下方 1px
+static const int TOP_H      = 24;
+static const int BOT_H      = 60;
+static const int KB_BOTTOM  = KB_TOP + BOT_H;   // 86
+static const int BOTTOM_H   = 23;   // 下移 2px
+static const int BOTTOM_Y   = 135 - BOTTOM_H;
+static const int NOTE_Y     = (KB_BOTTOM + BOTTOM_Y) / 2 - 7;  // 居中
+static const int NOTE_H     = BOTTOM_Y - NOTE_Y;
+
+static const int KEY_W      = 20;
+static const int START_X    = 0;
+static const int CHEVRON    = 4;
+
+// ============ 颜色 ============
+static const uint16_t CLR_PLATE     = 0xCE79;
+static const uint16_t CLR_DIVIDER   = 0x0000;
+static const uint16_t CLR_ACTIVE    = TFT_YELLOW;
+static const uint16_t CLR_HIGHLIGHT = 0x5AEB;
+
+void UI::begin() {
+    M5.Lcd.fillScreen(TFT_BLACK);
+    M5.Lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    drawStatusBar(false, 0);
+    drawKeyboard(-1, 0, false);
+    drawNoteName("", false);
+    drawBottomInfo(OCTAVE_MID, 0);
+}
+
+void UI::showKey(int keyIndex, int row, const char* noteName, bool playing) {
+    // 音符显示始终更新，不做跳过
+    drawNoteName(noteName, playing);
+
+    if (keyIndex != lastKey || row != lastRow || playing != lastPlaying) {
+        lastKey = keyIndex;
+        lastRow = row;
+        lastPlaying = playing;
+        drawKeyboard(keyIndex, row, playing);
+    }
+}
+
+void UI::showOctave(OctaveLevel oct) {
+    if (oct != lastOct) {
+        lastOct = oct;
+        drawBottomInfo(lastOct, lastChannel);
+    }
+}
+
+void UI::updateStatus(bool bleConnected, int batteryPct) {
+    if (bleConnected != lastBle || batteryPct != lastBattery) {
+        lastBle = bleConnected;
+        lastBattery = batteryPct;
+        drawStatusBar(bleConnected, batteryPct);
+    }
+}
+
+void UI::showChannel(uint8_t ch) {
+    if (ch != lastChannel) {
+        lastChannel = ch;
+        drawBottomInfo(lastOct, lastChannel);
+    }
+}
+
+void UI::update() {}
+
+// ============ 状态栏 ============
+
+void UI::drawStatusBar(bool bleConnected, int batteryPct) {
+    M5.Lcd.fillRect(0, 0, 240, SB_H, TFT_NAVY);
+    M5.Lcd.setFont(&fonts::Font2);
+    M5.Lcd.setTextSize(1);
+
+    M5.Lcd.setCursor(5, 5);
+    M5.Lcd.setTextColor(bleConnected ? TFT_GREEN : TFT_DARKGREY, TFT_NAVY);
+    M5.Lcd.print(bleConnected ? "BLE: ON" : "BLE: OFF");
+
+    M5.Lcd.setTextColor(TFT_WHITE, TFT_NAVY);
+    M5.Lcd.setCursor(88, 5);
+    M5.Lcd.print("Stylophone");
+
+    int bat = batteryPct < 0 ? 0 : (batteryPct > 100 ? 100 : batteryPct);
+    M5.Lcd.setTextColor(TFT_WHITE, TFT_NAVY);
+    M5.Lcd.setCursor(190, 5);
+    M5.Lcd.printf("%d%%", bat);
+    M5.Lcd.drawRect(216, 6, 12, 8, TFT_WHITE);
+    M5.Lcd.fillRect(218, 8, (bat * 8) / 100, 4, bat < 20 ? TFT_RED : TFT_GREEN);
+}
+
+// ============ 键盘 ============
+
+void UI::drawKeyboard(int activeKey, int row, bool playing) {
+    const int PLATE_W = 240;
+    const int PLATE_X = 0;
+
+    // ─── 1. 金属面板背景 ───
+    M5.Lcd.fillRect(PLATE_X, KB_TOP, PLATE_W, BOT_H, CLR_PLATE);
+
+    // ─── 2. 全音键高亮（底层）───
+    if (row == 0 && activeKey >= 0) {
+        int x = START_X + activeKey * KEY_W;
+        uint16_t hl = playing ? CLR_ACTIVE : CLR_HIGHLIGHT;
+        M5.Lcd.fillRect(x, KB_TOP, KEY_W, BOT_H, hl);
+    }
+
+    // ─── 3. 全音键竖线（贯穿全高，只画一次）───
+    for (int i = 0; i <= 12; i++) {
+        int x = START_X + i * KEY_W;
+        M5.Lcd.drawFastVLine(x, KB_TOP, BOT_H, CLR_DIVIDER);
+    }
+
+    // ─── 4. 半音键填充（覆盖竖线）───
+    for (int i = 0; i < TOP_KEYS; i++) {
+        int leftIdx = TOP_LEFT[i];
+        int cx = START_X + leftIdx * KEY_W + KEY_W;
+        int bx = cx - KEY_W / 2;
+        int mid = bx + KEY_W / 2;
+        int bh = TOP_H;
+
+        bool isActive = (row == 1 && i == activeKey);
+        uint16_t fill = CLR_PLATE;
+        if (isActive) {
+            fill = playing ? CLR_ACTIVE : CLR_HIGHLIGHT;
+        }
+
+        M5.Lcd.fillRect(bx, KB_TOP, KEY_W, bh - CHEVRON, fill);
+        M5.Lcd.fillTriangle(bx, KB_TOP + bh - CHEVRON,
+                            bx + KEY_W - 1, KB_TOP + bh - CHEVRON,
+                            mid, KB_TOP + bh + CHEVRON,
+                            fill);
+    }
+
+    // ─── 5. 半音键边框（相邻键之间只画一条分割线）───
+    for (int i = 0; i < TOP_KEYS; i++) {
+        int leftIdx = TOP_LEFT[i];
+        int cx = START_X + leftIdx * KEY_W + KEY_W;
+        int bx = cx - KEY_W / 2;
+        int mid = bx + KEY_W / 2;
+        int top = KB_TOP;
+        int bh = TOP_H;
+
+        bool hasRight = (i < TOP_KEYS - 1 && TOP_LEFT[i] + 1 == TOP_LEFT[i + 1]);
+        bool hasLeft  = (i > 0 && TOP_LEFT[i - 1] + 1 == TOP_LEFT[i]);
+
+        // 左竖线（不与左邻键共用时绘制）
+        if (!hasLeft) {
+            M5.Lcd.drawFastVLine(bx, top, bh - CHEVRON, CLR_DIVIDER);
+        }
+
+        // 右竖线
+        if (!hasRight) {
+            M5.Lcd.drawFastVLine(bx + KEY_W - 1, top, bh - CHEVRON, CLR_DIVIDER);
+        } else {
+            // 与右邻键共用的分割线
+            int sharedX = bx + KEY_W - 1;
+            M5.Lcd.drawFastVLine(sharedX, top, bh - CHEVRON, CLR_DIVIDER);
+        }
+
+        // 顶边横线
+        M5.Lcd.drawFastHLine(bx, top, KEY_W, CLR_DIVIDER);
+
+        // ∧ 形底边（延伸 1px 与全音键竖线衔接）
+        M5.Lcd.drawLine(bx, top + bh - CHEVRON, mid, top + bh + CHEVRON, CLR_DIVIDER);
+        M5.Lcd.drawLine(bx + KEY_W - 1, top + bh - CHEVRON, mid, top + bh + CHEVRON, CLR_DIVIDER);
+    }
+
+    // ─── 6. 面板四边（上下 + 左右竖线）───
+    M5.Lcd.drawFastHLine(PLATE_X, KB_TOP, PLATE_W, CLR_DIVIDER);
+    M5.Lcd.drawFastHLine(PLATE_X, KB_TOP + BOT_H - 1, PLATE_W, CLR_DIVIDER);
+    M5.Lcd.drawFastVLine(PLATE_X, KB_TOP, BOT_H, CLR_DIVIDER);
+    M5.Lcd.drawFastVLine(PLATE_X + PLATE_W - 1, KB_TOP, BOT_H, CLR_DIVIDER);
+
+    // ─── 7. 标签 ───
+    for (int i = 0; i < 12; i++) {
+        int x = START_X + i * KEY_W;
+        M5.Lcd.setFont(&fonts::Font2);
+        M5.Lcd.setTextSize(1);
+        const char* label = BOTTOM_LABELS[i];
+        int lw = strlen(label) * 6;
+        uint16_t labelBg = (row == 0 && i == activeKey)
+            ? (playing ? CLR_ACTIVE : CLR_HIGHLIGHT) : CLR_PLATE;
+        M5.Lcd.setTextColor(TFT_BLACK, labelBg);
+        M5.Lcd.setCursor(x + (KEY_W - lw) / 2, KB_TOP + BOT_H - 20);
+        M5.Lcd.print(label);
+    }
+}
+
+// ============ 音符名称 ============
+
+void UI::drawNoteName(const char* name, bool) {
+    // 清除键盘下缘到分割线之间的全部区域
+    M5.Lcd.fillRect(0, KB_BOTTOM, 240, BOTTOM_Y - KB_BOTTOM, TFT_BLACK);
+    if (name[0] == '\0') return;
+
+    M5.Lcd.setFont(&fonts::Font2);
+    M5.Lcd.setTextSize(1);
+    M5.Lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+
+    int nw = strlen(name) * 6;
+    int cx = (240 - nw) / 2;
+    if (cx < 2) cx = 2;
+    // 在 KB_BOTTOM(86) 和 BOTTOM_Y(112) 之间垂直居中，Font2=8px高
+    int midY = (KB_BOTTOM + BOTTOM_Y) / 2;  // 99
+    M5.Lcd.setCursor(cx, midY - 6);
+    M5.Lcd.print(name);
+}
+
+// ============ 底部信息 ============
+
+void UI::drawBottomInfo(OctaveLevel oct, uint8_t channel) {
+    M5.Lcd.fillRect(0, BOTTOM_Y, 240, BOTTOM_H, TFT_BLACK);
+    M5.Lcd.drawFastHLine(0, BOTTOM_Y, 240, TFT_WHITE);
+    M5.Lcd.setTextColor(TFT_DARKGREY, TFT_BLACK);
+    M5.Lcd.setFont(&fonts::Font2);
+    M5.Lcd.setTextSize(1);
+
+    const char* octStr = (oct == OCTAVE_LOW) ? "Low" : (oct == OCTAVE_MID) ? "Mid" : "High";
+
+    // Octave 贴左下角，2px 边距
+    M5.Lcd.setCursor(2, BOTTOM_Y + 7);
+    M5.Lcd.printf("Octave: %s", octStr);
+
+    // CH 右对齐，距右边缘 2px
+    M5.Lcd.setCursor(195, BOTTOM_Y + 7);
+    M5.Lcd.printf("CH: %d", channel + 1);
+}

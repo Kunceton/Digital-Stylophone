@@ -1,0 +1,30 @@
+# PlatformIO
+.pio/
+.vscode/
+*.code-workspace
+
+# 编译产物
+*.o
+*.a
+*.elf
+*.bin
+*.hex
+*.map
+*.exe
+
+# 系统文件
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# 日志和临时文件
+*.log
+*.tmp
+
+# 环境和密钥
+.env
+.env.*
+*.pem
+*.key
