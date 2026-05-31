@@ -1,4 +1,7 @@
-# Stylophone S1 — Digital Touch Instrument
+> **Open-source for non-commercial use only.**
+> **License: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
+
+# IMU Theremin Synthesizer (M5Stack Stick S3)
 
 A digital Stylophone S1 instrument built on the M5Stack Stick S3 (ESP32-S3). Tilt to select notes, hold a button to play, and output BLE MIDI to GarageBand or any DAW.
 
@@ -78,4 +81,11 @@ pio device monitor
 
 ## License
 
-MIT
+[![CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+This project is licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](LICENSE).
+
+- ✅ Share — copy and redistribute the material
+- ✅ Adapt — remix, transform, and build upon the material
+- ❌ Commercial use is **not permitted**
+- ⚠️ Must give appropriate credit and license derivatives under the same terms
